@@ -45,13 +45,14 @@ touching code or the theme.
 
 ## Behaviour
 
-Settings are stored as CTFd config values: `opengraph_title`,
-`opengraph_description`, `opengraph_image`, `opengraph_image_alt`,
-`opengraph_card` (`large` or `small`, default `large`).
+Settings are stored in one CTFd config value, `opengraph_settings`, as JSON
+with the fields `title`, `description`, `image`, `image_alt` and `card`
+(`large` or `small`, default `large`). One JSON value rather than one config
+row per field, because CTFd turns a config value of `123` into a number and
+`true` into a boolean when reading it back.
 
-`opengraph_image` holds either an absolute `http(s)` URL or the location of a
-file uploaded through CTFd's own uploader, which CTFd serves publicly under
-`/files/`.
+`image` holds either an absolute `http(s)` URL or the location of a file
+uploaded through CTFd's own uploader.
 
 For each HTML page served to visitors:
 
