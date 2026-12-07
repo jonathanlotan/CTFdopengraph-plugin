@@ -52,7 +52,10 @@ row per field, because CTFd turns a config value of `123` into a number and
 `true` into a boolean when reading it back.
 
 `image` holds either an absolute `http(s)` URL or the location of a file
-uploaded through CTFd's own uploader.
+uploaded through CTFd's own uploader. An uploaded image is served inline from
+the plugin's own public address, `/opengraph/image/<location>`, which returns
+only the current card image. CTFd's `/files/` route sends every file as a
+download, and the S3 provider stores uploads typed as generic files.
 
 For each HTML page served to visitors:
 
@@ -61,10 +64,20 @@ For each HTML page served to visitors:
   set.
 - `og:image` / `twitter:image` (and `og:image:alt`) are replaced when an image
   is set, and `twitter:card` is set to match the card size.
-- `og:type`, `og:site_name` and `og:url` are added only if the page has none.
+- `og:type`, `og:site_name`, `og:url` and `twitter:card` are added only if the
+  page has none.
+- The new tags go where the page's first preview tag was, or failing that near
+  the top of the head. Some apps only read the start of a page.
+- Tags that only appear inside a comment, a script or a style block are not
+  real tags and are ignored. If the head cannot be read with confidence (an
+  unclosed comment, script or tag), the page is left untouched.
 
 Pages left alone: the admin panel, API responses, anything that is not a
 successful HTML page, and CTFd's `/share/...` pages.
+
+The admin page's preview shows, for a field left empty, what the home page
+carries by itself. It finds out by fetching the home page with the header
+`X-Link-Preview: original`, which returns the page without the card applied.
 
 Uploads accept PNG, JPEG, GIF and WebP up to 5 MB. Uploading a new image or
 removing the image deletes the old uploaded file.

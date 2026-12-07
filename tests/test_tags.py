@@ -326,3 +326,114 @@ def test_closing_head_without_an_opening_one():
     out = apply_tags(page, {"title": "New"})
     assert out.index('content="New"') < out.index("</head>")
     assert out.endswith("</head><body></body>")
+
+
+# --- things in a head that only look like preview tags ----------------------
+
+
+def test_a_commented_out_tag_is_not_mistaken_for_a_real_one():
+    page = THEMED.replace(
+        "  <title>Challenges | Site</title>\n",
+        "  <title>Challenges | Site</title>\n"
+        '  <!-- <meta property="og:title" content="draft"> -->\n',
+    )
+    out = apply_tags(
+        page, {"title": "New", "image": "https://cdn.test/c.png"}, DEFAULTS
+    )
+    assert '<!-- <meta property="og:title" content="draft"> -->' in out
+    without_comments = out.replace(
+        '<!-- <meta property="og:title" content="draft"> -->', ""
+    )
+    assert without_comments.count("og:title") == 1
+    assert '<meta property="og:title" content="New">' in without_comments
+    assert '<meta property="og:image" content="https://cdn.test/c.png">' in out
+    assert "logo.png" not in out
+
+
+def test_a_tag_written_inside_a_script_is_left_alone():
+    script = (
+        "  <script>\n"
+        '    var tpl = \'<meta property="og:title" content="from js">\';\n'
+        "  </script>\n"
+    )
+    page = THEMED.replace("  <title>", script + "  <title>")
+    out = apply_tags(page, {"title": "New"}, DEFAULTS)
+    assert script in out
+    assert out.index("</script>") < out.index('content="New"')
+
+
+def test_a_tag_written_inside_a_style_block_is_left_alone():
+    style = '  <style>/* <meta property="og:title" content="css"> */</style>\n'
+    page = BARE.replace("  <title>", style + "  <title>")
+    out = apply_tags(page, {"title": "New"}, DEFAULTS)
+    assert style in out
+    assert out.count('content="New"') == 2
+
+
+def test_a_closing_head_tag_inside_a_script_does_not_end_the_head():
+    page = BARE.replace(
+        "  <title>Site</title>\n",
+        "  <script>var s = '</head>';</script>\n  <title>Site</title>\n"
+        '  <meta property="og:title" content="Old">\n',
+    )
+    out = apply_tags(page, {"title": "New"}, DEFAULTS)
+    assert "<script>var s = '</head>';</script>" in out
+    assert 'content="Old"' not in out
+    assert out.count("og:title") == 1
+
+
+def test_a_comment_that_never_closes_leaves_the_page_alone():
+    page = BARE.replace("  <title>", "  <!-- oops\n  <title>")
+    assert apply_tags(page, {"title": "New"}, DEFAULTS) == page
+
+
+def test_a_tag_with_both_a_name_and_a_property_is_replaced():
+    page = BARE.replace(
+        "  <title>Site</title>\n",
+        "  <title>Site</title>\n"
+        '  <meta name="image" property="og:image" content="https://old.test/a.png">\n'
+        '  <meta name="title" property="og:title" content="Old">\n',
+    )
+    out = apply_tags(
+        page, {"title": "New", "image": "https://cdn.test/c.png"}, DEFAULTS
+    )
+    assert "old.test" not in out
+    assert 'content="Old"' not in out
+    assert out.count("og:image") == 1
+    assert out.count("og:title") == 1
+
+
+def test_words_inside_a_value_are_not_read_as_the_tags_name():
+    page = BARE.replace(
+        "  <title>Site</title>\n",
+        "  <title>Site</title>\n"
+        '  <meta content="what\'s in a name=rose" property="og:description">\n'
+        '  <meta data-name="x" property="og:title" content="Old">\n',
+    )
+    out = apply_tags(page, {"title": "New", "description": "D"}, DEFAULTS)
+    assert "name=rose" not in out
+    assert 'content="Old"' not in out
+    assert out.count("og:description") == 1
+    assert out.count("og:title") == 1
+
+
+def test_a_card_type_is_added_when_the_page_has_none():
+    out = apply_tags(BARE, {"title": "New"}, DEFAULTS)
+    assert '<meta name="twitter:card" content="summary">' in out
+    assert out.count("twitter:card") == 1
+
+
+def test_the_pages_own_card_type_is_kept_when_no_image_is_set():
+    page = THEMED.replace('content="summary"', 'content="summary_large_image"')
+    out = apply_tags(page, {"title": "New"}, DEFAULTS)
+    assert '<meta name="twitter:card" content="summary_large_image">' in out
+    assert out.count("twitter:card") == 1
+
+
+def test_a_long_broken_head_does_not_stall_the_page():
+    import time
+
+    page = "<html><head>" + '<meta a="' * 20000 + "</head><body></body></html>"
+    started = time.perf_counter()
+    apply_tags(page, {"title": "New"}, DEFAULTS)
+    assert time.perf_counter() - started < 2

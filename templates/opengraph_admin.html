@@ -2,7 +2,7 @@
 
 {% block stylesheets %}
 <style>
-  .lp-preview { position: sticky; top: 1rem; }
+  .lp-preview { position: sticky; top: 5rem; }  /* clear the admin panel's fixed menu bar */
   .lp-card {
     max-width: 28rem;
     border: 1px solid #d5d9de;
@@ -75,7 +75,7 @@
           <small class="text-muted lp-count" id="lp-title-count" aria-live="polite"></small>
           <input type="text" class="form-control" id="lp-title" name="title"
                  value="{{ s.title }}" maxlength="{{ limits.title }}"
-                 placeholder="{{ defaults.title }}" aria-describedby="lp-title-help">
+                 placeholder="{{ preview.fallback.title }}" aria-describedby="lp-title-help">
           <small class="form-text text-muted" id="lp-title-help">
             Leave empty to keep each page's own title.
           </small>
@@ -85,7 +85,7 @@
           <label for="lp-description">Description</label>
           <small class="text-muted lp-count" id="lp-description-count" aria-live="polite"></small>
           <textarea class="form-control" id="lp-description" name="description" rows="3"
-                    maxlength="{{ limits.description }}" placeholder="{{ defaults.description }}"
+                    maxlength="{{ limits.description }}"
                     aria-describedby="lp-description-help">{{ s.description }}</textarea>
           <small class="form-text text-muted" id="lp-description-help">
             One or two sentences work best. Leave empty to keep each page's own description.
@@ -145,7 +145,9 @@
                    {% if s.card == "small" %}checked{% endif %}>
             <label class="form-check-label" for="lp-small">Small thumbnail</label>
           </div>
-          <small class="form-text text-muted">Some apps pick the size themselves.</small>
+          <small class="form-text text-muted">
+            Used with an image you set here. Some apps pick the size themselves.
+          </small>
         </fieldset>
 
         <button type="submit" class="btn btn-primary">Save</button>
@@ -161,13 +163,14 @@
             <img id="lp-card-image" alt="" hidden>
           </div>
           <div class="lp-text">
-            <div class="lp-host">{{ defaults.host }}</div>
+            <div class="lp-host">{{ host }}</div>
             <div class="lp-title" id="lp-card-title"></div>
             <div class="lp-description" id="lp-card-description"></div>
           </div>
         </div>
         <p class="text-muted small mt-3 mb-1">
           Roughly how the card looks. Each app styles it a little differently.
+          Fields you leave empty show what the home page has by itself.
         </p>
         <p class="text-muted small">
           Apps keep a copy of the card, so a link you already shared can show
@@ -178,13 +181,14 @@
   </div>
 </div>
 
-<script type="application/json" id="lp-data">{{ {"defaults": defaults, "image": image_url} | tojson }}</script>
+<script type="application/json" id="lp-data">{{ preview | tojson }}</script>
 {% endblock %}
 
 {% block scripts %}
 <script>
   (function () {
     var data = JSON.parse(document.getElementById("lp-data").textContent);
+    var fallback = data.fallback;
     var el = function (id) { return document.getElementById(id); };
     var title = el("lp-title"), description = el("lp-description");
     var file = el("lp-file"), url = el("lp-url"), remove = el("lp-remove");
@@ -196,11 +200,16 @@
       out.textContent = n ? n + " characters" + (n > advised ? ", may be cut short" : "") : "";
     }
 
+    // Only a complete web address is worth trying to load: anything shorter
+    // is still being typed.
+    function link() {
+      var value = url.value.trim();
+      return /^https?:\/\/[^\s\/]+\.[^\s\/]+/i.test(value) ? value : "";
+    }
+
     function image() {
-      if (remove && remove.checked) return data.defaults.image;
-      if (chosen) return chosen;
-      if (url.value.trim()) return url.value.trim();
-      return data.image || data.defaults.image;
+      if (remove && remove.checked) return fallback.image;
+      return chosen || link() || data.image || fallback.image;
     }
 
     function show(src) {
@@ -210,13 +219,33 @@
     }
 
     function render() {
-      el("lp-card-title").textContent = title.value.trim() || data.defaults.title;
+      el("lp-card-title").textContent = title.value.trim() || fallback.title;
       el("lp-card-description").textContent =
-        description.value.trim().replace(/\s+/g, " ") || data.defaults.description;
+        description.value.trim().replace(/\s+/g, " ") || fallback.description;
       card.classList.toggle("lp-small", el("lp-small").checked);
       show(image());
       count(title, el("lp-title-count"), 60);
       count(description, el("lp-description-count"), 160);
+    }
+
+    // What a card shows for a field left empty depends on the theme, so read
+    // it from the home page itself, asked for without this plugin's changes.
+    function readHomePage(html) {
+      var page = new DOMParser().parseFromString(html, "text/html");
+      var meta = function (selector) {
+        var tag = page.querySelector(selector);
+        return tag ? (tag.getAttribute("content") || "").trim() : "";
+      };
+      var heading = page.querySelector("title");
+      var shown = meta('meta[property="og:image"]') || meta('meta[name="twitter:image"]');
+      fallback = {
+        title: meta('meta[property="og:title"]') || (heading ? heading.textContent.trim() : "") || fallback.title,
+        description: meta('meta[property="og:description"]') || meta('meta[name="description"]'),
+        image: shown ? new URL(shown, new URL(data.home, location.href)).href : ""
+      };
+      title.placeholder = fallback.title;
+      description.placeholder = fallback.description;
+      render();
     }
 
     picture.addEventListener("error", function () { picture.hidden = true; empty.hidden = false; });
@@ -228,6 +257,13 @@
     el("lp-form").addEventListener("input", render);
     el("lp-form").addEventListener("change", render);
     render();
+
+    var headers = {};
+    headers[data.original_header] = "original";
+    fetch(data.home, { headers: headers, credentials: "same-origin" })
+      .then(function (response) { return response.ok ? response.text() : Promise.reject(); })
+      .then(readHomePage)
+      .catch(function () { /* keep the site name as the only fallback */ });
   })();
 </script>
 {% endblock %}

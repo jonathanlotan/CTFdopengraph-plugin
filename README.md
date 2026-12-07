@@ -19,8 +19,10 @@ Clone this repository into CTFd's plugins folder, under the name
 git clone https://github.com/jonathanlotan/CTFdopengraph-plugin CTFd/plugins/ctfd_plugin_opengraph
 ```
 
-There is nothing else to install. To remove the plugin, delete that folder and
-restart.
+There is nothing else to install. It was built and tested against CTFd 3.8.
+
+To remove the plugin, delete that folder and restart. If you uploaded an image,
+remove it on the Link Preview page first so that its file is deleted too.
 
 ## Use
 
@@ -59,7 +61,10 @@ as CTFd made it.
 
 The settings are stored in CTFd's own config table under `opengraph_settings`.
 An uploaded image is kept with CTFd's other uploads, so it works with both the
-filesystem and S3 upload providers and is included in exports.
+filesystem and S3 upload providers and is included in exports. It is served
+from `/opengraph/image/...`, a public address that only ever returns the
+current card image. CTFd's own `/files/` address sends every file as a
+download, which preview apps handle less reliably than a plain picture.
 
 See [docs/design.md](docs/design.md) for the reasoning behind this approach.
 

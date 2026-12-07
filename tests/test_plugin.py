@@ -167,6 +167,13 @@ def test_a_blank_field_keeps_what_the_theme_printed(theme):
         after = home(app)
         for key in ("og:description", 'property="og:image"', "twitter:card"):
             pattern = r"<meta[^>]*%s[^>]*>" % re.escape(key)
+            if key == "twitter:card" and not re.findall(pattern, before):
+                # A theme with no card type gets the plain one, so that apps
+                # which insist on it still show a card.
+                assert re.findall(pattern, after) == [
+                    '<meta name="twitter:card" content="summary">'
+                ]
+                continue
             assert re.findall(pattern, after) == re.findall(pattern, before), key
 
 
@@ -431,3 +438,95 @@ def test_site_under_a_sub_path():
             r = anonymous.get("/ctf/opengraph/image/" + location, **at)
             assert r.status_code == 200
             assert r.get_data() == PNG
+
+
+# --- found in review -------------------------------------------------------
+
+
+def test_a_page_that_is_already_compressed_is_left_alone(caplog):
+    import gzip
+
+    from flask import request
+
+    from .. import settings
+
+    with ctfd(in_request=False, ctf_theme="core") as app:
+        with app.app_context():
+            settings.save_settings(FULL)
+
+        def compress(response):
+            if request.path == "/":
+                response.set_data(gzip.compress(response.get_data()))
+                response.headers["Content-Encoding"] = "gzip"
+            return response
+
+        # Added after the plugin's own hook, so it runs before it, the way a
+        # compression extension would.
+        app.after_request_funcs.setdefault(None, []).append(compress)
+
+        with app.test_client() as client:
+            r = client.get("/")
+            assert r.status_code == 200
+            page = gzip.decompress(r.get_data()).decode()
+            assert "</html>" in page
+            assert "Learn to hack" not in page
+        assert "Link Preview could not rewrite" not in caplog.text
+
+
+def test_the_page_can_be_asked_for_without_the_card():
+    with ctfd(in_request=False, ctf_theme="core") as app:
+        save(admin_client(app), **FULL)
+        with app.test_client() as client:
+            r = client.get("/", headers={"X-Link-Preview": "original"})
+            assert r.status_code == 200
+            assert "Learn to hack" not in r.get_data(as_text=True)
+            assert "Learn to hack" in client.get("/").get_data(as_text=True)
+
+
+def test_an_image_kept_in_s3_is_still_served_as_a_picture():
+    import boto3
+    from moto import mock_s3
+
+    with mock_s3():
+        boto3.resource("s3", region_name="us-east-1").create_bucket(Bucket="bucket")
+        with ctfd(in_request=False, ctf_theme="core") as app:
+            app.config["UPLOAD_PROVIDER"] = "s3"
+            app.config["AWS_ACCESS_KEY_ID"] = "AKIAIOSFODNN7EXAMPLE"
+            app.config["AWS_SECRET_ACCESS_KEY"] = (
+                "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
+            )
+            app.config["AWS_S3_BUCKET"] = "bucket"
+            app.config["AWS_S3_REGION"] = "us-east-1"
+            try:
+                save(admin_client(app), image_file=(BytesIO(PNG), "card.png"))
+                location = stored(app)["image"]
+                assert location
+                with app.test_client() as anonymous:
+                    r = anonymous.get("/opengraph/image/" + location)
+                    assert r.status_code == 200
+                    assert r.mimetype == "image/png"
+                    assert r.get_data() == PNG
+                    assert "attachment" not in r.headers.get("Content-Disposition", "")
+                    assert "max-age" in r.headers.get("Cache-Control", "")
+            finally:
+                app.config["UPLOAD_PROVIDER"] = "filesystem"
+
+
+def test_the_preview_does_not_promise_what_the_theme_will_not_print():
+    import json
+
+    with ctfd(in_request=False, ctf_theme="core", ctf_description="About us") as app:
+        with app.app_context():
+            set_config("ctf_logo", "abc/logo.png")
+        page = admin_client(app).get("/admin/opengraph").get_data(as_text=True)
+        data = json.loads(
+            re.search(r'id="lp-data">(.*?)</script>', page, re.S).group(1)
+        )
+        # The stock theme prints no description and no image of its own, so the
+        # page must not start from the site's description or logo. It looks up
+        # what the home page really carries instead.
+        assert data["fallback"] == {"title": "CTFd", "description": "", "image": ""}
+        assert data["home"] == "/"
+        assert data["original_header"] == "X-Link-Preview"
+        assert "About us" not in page
+        assert "abc/logo.png" not in page

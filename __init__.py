@@ -6,6 +6,9 @@ build a preview card. This plugin lets an admin set the title, description and
 image of that card from the admin panel, on any theme.
 """
 
+import mimetypes
+
+from botocore.exceptions import ClientError
 from flask import (
     Blueprint,
     abort,
@@ -16,7 +19,6 @@ from flask import (
     send_file,
     url_for,
 )
-from markupsafe import Markup
 from werkzeug.utils import safe_join
 
 from CTFd.plugins import register_admin_plugin_menu_bar
@@ -30,6 +32,10 @@ from .settings import ImageError
 from .tags import apply_tags
 
 ADMIN_ROUTE = "/admin/opengraph"
+
+# Send this header with the value "original" to get a page as the theme made
+# it, without the card applied.
+ORIGINAL_HEADER = "X-Link-Preview"
 
 # Pages under these are never shown as link previews, or (the share pages)
 # already describe themselves.
@@ -58,19 +64,6 @@ def _page_address():
     return request.host_url.rstrip("/") + request.path
 
 
-def _site_defaults():
-    """What the card shows for a field the admin has left empty"""
-    logo = get_config("ctf_logo")
-    return {
-        "title": str(get_config("ctf_name") or ""),
-        "description": " ".join(
-            Markup(str(get_config("ctf_description") or "")).striptags().split()
-        ),
-        "image": url_for("views.files", path=logo) if logo else "",
-        "host": request.host,
-    }
-
-
 def _admin_page(error=None):
     current = settings.get_settings()
     image = current["image"]
@@ -79,7 +72,21 @@ def _admin_page(error=None):
         s=current,
         image_url=settings.image_url(image) or "",
         image_is_link=image.startswith(("http://", "https://")),
-        defaults=_site_defaults(),
+        host=request.host,
+        preview={
+            # What the card shows for a field left empty, until the page has
+            # looked up what the home page really carries. Only the site name
+            # is a safe guess: whether there is a description or an image of
+            # its own depends on the theme.
+            "fallback": {
+                "title": str(get_config("ctf_name") or ""),
+                "description": "",
+                "image": "",
+            },
+            "home": request.script_root + "/",
+            "original_header": ORIGINAL_HEADER,
+            "image": settings.image_url(image) or "",
+        },
         limits=settings.LIMITS,
         error=error,
         saved=error is None and request.args.get("saved") == "1",
@@ -137,15 +144,21 @@ def load(app):
         ):
             abort(404)
         uploader = get_uploader()
-        if isinstance(uploader, FilesystemUploader):
-            location = safe_join(uploader.base_path, path)
-            if location is None:
-                abort(404)
-            try:
+        try:
+            if isinstance(uploader, FilesystemUploader):
+                location = safe_join(uploader.base_path, path)
+                if location is None:
+                    abort(404)
                 return send_file(location, max_age=3600)
-            except FileNotFoundError:
-                abort(404)
-        return uploader.download(path)
+            # Other stores (S3) hand out download links, typed as generic
+            # files. Fetch the bytes and send them as the picture they are.
+            return send_file(
+                uploader.open(path),
+                mimetype=mimetypes.guess_type(path)[0] or "application/octet-stream",
+                max_age=3600,
+            )
+        except (OSError, ClientError):
+            abort(404)
 
     app.register_blueprint(blueprint)
     register_admin_plugin_menu_bar("Link Preview", ADMIN_ROUTE)
@@ -160,6 +173,12 @@ def load(app):
                 or response.direct_passthrough
                 or response.is_streamed
                 or request.method != "GET"
+                # Compressed (or otherwise encoded) by something that ran
+                # first: there is no text here to rewrite.
+                or response.headers.get("Content-Encoding")
+                # The admin page asks for pages this way to show what the
+                # theme provides by itself.
+                or request.headers.get(ORIGINAL_HEADER) == "original"
                 or _is_skipped_path()
                 or request.blueprint in SKIPPED_BLUEPRINTS
             ):
