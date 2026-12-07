@@ -76,3 +76,7 @@ plugin installed as above, from the CTFd root:
 ```bash
 pytest CTFd/plugins/ctfd_plugin_opengraph/tests
 ```
+
+## License
+
+[Apache License 2.0](LICENSE), the same license as CTFd.
