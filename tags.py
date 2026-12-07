@@ -24,6 +24,19 @@ _KEY = re.compile(
 
 _HEAD_END = re.compile(r"</head\s*>", re.IGNORECASE)
 
+# The opening <head> tag, and the <meta> that declares the page's encoding,
+# each with the line break after it.
+_HEAD_START = re.compile(r"<head\b[^>]*>[ \t]*\r?\n?", re.IGNORECASE)
+_CHARSET = re.compile(
+    r"""<meta\b(?:[^>"']|"[^"]*"|'[^']*')*\bcharset\s*=(?:[^>"']|"[^"]*"|'[^']*')*>"""
+    r"""[ \t]*\r?\n?""",
+    re.IGNORECASE,
+)
+
+# Stands in for the place the new tags go while the old ones are removed.
+# A NUL character cannot appear in an HTML page.
+_MARK = "\x00link-preview\x00"
+
 CARDS = {"large": "summary_large_image", "small": "summary"}
 
 
@@ -100,17 +113,24 @@ def apply_tags(html, settings, defaults=None):
         return bool(image) and key.startswith(("og:image:", "twitter:image:"))
 
     present = set()
+    marked = []
 
     def drop_replaced(match):
         key = _key_of(match.group("tag"))
-        if key is None or not is_replaced(key):
-            if key is not None:
-                present.add(key)
+        if key is None:
             return match.group(0)
+        # The new tags go where the page's first preview tag is (or was).
+        mark = ""
+        if not marked and key.startswith(("og:", "twitter:")):
+            marked.append(match.group("indent"))
+            mark = _MARK
+        if not is_replaced(key):
+            present.add(key)
+            return mark + match.group(0)
         indent, eol = match.group("indent"), match.group("eol")
         if indent is not None and eol is not None:
-            return ""  # the tag had the line to itself
-        return (indent or "") + (eol or "")
+            return mark  # the tag had the line to itself
+        return mark + (indent or "") + (eol or "")
 
     head = _META.sub(drop_replaced, head)
 
@@ -123,7 +143,21 @@ def apply_tags(html, settings, defaults=None):
     if "og:url" not in present and _clean(defaults.get("url")):
         basics.append(_meta("property", "og:url", _clean(defaults["url"])))
 
-    block = "".join(f"  {tag}\n" for tag in basics + new_tags)
-    if not head.endswith("\n"):
+    if marked:
+        before, after = head.split(_MARK, 1)
+        indent = marked[0]
+    else:
+        # A page with no preview tags at all: put them near the top, after the
+        # tag that declares the page's encoding if there is one.
+        start = _CHARSET.search(head) or _HEAD_START.search(head)
+        cut = start.end() if start else len(head)
+        before, after = head[:cut], head[cut:]
+        indent = None
+
+    block = "".join(
+        "%s%s\n" % ("  " if indent is None else indent, tag)
+        for tag in basics + new_tags
+    )
+    if before and not before.endswith("\n"):
         block = "\n" + block
-    return head + block + rest
+    return before + block + after + rest

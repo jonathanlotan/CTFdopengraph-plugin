@@ -255,7 +255,12 @@ def test_only_the_replaced_lines_change_in_the_head():
         for line in page.split("</head>")[0].splitlines(keepends=True)
         if "og:title" not in line and "twitter:title" not in line
     ]
-    assert out.startswith("".join(kept))
+    left = [
+        line
+        for line in out.split("</head>")[0].splitlines(keepends=True)
+        if 'content="New"' not in line
+    ]
+    assert left == kept
 
 
 def test_two_tags_on_one_line():
@@ -265,5 +270,59 @@ def test_two_tags_on_one_line():
         '<meta property="og:locale" content="en_US">',
     )
     out = apply_tags(page, {"title": "New"}, DEFAULTS)
-    assert '<title>Site</title><meta property="og:locale" content="en_US">' in out
+    assert "<title>Site</title>" in out
+    assert '<meta property="og:locale" content="en_US">' in out
     assert 'content="Old"' not in out
+    assert out.count('content="New"') == 2
+
+
+# Some apps only read the first part of a page, and a theme can put a lot of
+# styling in its head, so the tags must not end up at the bottom of it.
+BULK = "  <style>" + "a{color:red}" * 2000 + "</style>\n"
+
+
+def test_new_tags_go_where_the_themes_preview_tags_were():
+    page = THEMED.replace("</head>", BULK + "</head>")
+    out = apply_tags(
+        page, {"title": "New", "image": "https://cdn.test/c.png"}, DEFAULTS
+    )
+    assert out.index('content="New"') < out.index("<style>")
+    assert out.index("https://cdn.test/c.png") < out.index("<style>")
+    assert out.index("<title>") < out.index('content="New"')
+    assert '\n  <meta property="og:title" content="New">\n' in out
+
+
+def test_new_tags_go_after_the_charset_on_a_page_with_no_preview_tags():
+    page = BARE.replace(
+        "  <title>Site</title>\n",
+        '  <meta charset="utf-8">\n  <title>Site</title>\n' + BULK,
+    )
+    out = apply_tags(page, {"title": "New"}, DEFAULTS)
+    assert out.index('charset="utf-8"') < out.index('content="New"')
+    assert out.index('content="New"') < out.index("<title>")
+    assert '<meta charset="utf-8">\n  <meta property="og:type"' in out
+
+
+def test_new_tags_go_first_in_a_head_with_no_charset():
+    page = BARE.replace("  <title>Site</title>\n", "  <title>Site</title>\n" + BULK)
+    out = apply_tags(page, {"title": "New"})
+    assert out.index("<head>") < out.index('content="New"') < out.index("<title>")
+    assert out.startswith("<!DOCTYPE html>\n<html>\n<head>\n  <meta property")
+
+
+def test_head_tag_with_attributes_and_everything_on_one_line():
+    page = (
+        '<html><HEAD lang="en"><title>Site</title>'
+        + BULK.strip()
+        + "</HEAD><body></body></html>"
+    )
+    out = apply_tags(page, {"title": "New"})
+    assert out.index('lang="en">') < out.index('content="New"') < out.index("<title>")
+    assert out.endswith("</HEAD><body></body></html>")
+
+
+def test_closing_head_without_an_opening_one():
+    page = "<title>Site</title>\n</head><body></body>"
+    out = apply_tags(page, {"title": "New"})
+    assert out.index('content="New"') < out.index("</head>")
+    assert out.endswith("</head><body></body>")
