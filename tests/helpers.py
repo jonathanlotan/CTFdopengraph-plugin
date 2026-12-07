@@ -9,7 +9,7 @@ from io import BytesIO
 from werkzeug.datastructures import FileStorage
 
 from CTFd.models import Files
-from tests.helpers import create_ctfd, destroy_ctfd
+from tests.helpers import create_ctfd, destroy_ctfd, login_as_user
 
 # A real 1x1 PNG.
 PNG = base64.b64decode(
@@ -26,8 +26,12 @@ def upload(data=PNG, filename="card.png"):
 
 
 @contextmanager
-def ctfd(**kwargs):
-    """A CTFd app with plugins loaded, inside a request, cleaned up afterwards
+def ctfd(in_request=True, **kwargs):
+    """A CTFd app with plugins loaded, cleaned up afterwards
+
+    With ``in_request`` the body runs inside a request, which the settings
+    functions need to build addresses. Tests that drive the site through a
+    test client turn it off so that their requests do not share one.
 
     Uploads land in CTFd's real upload folder, which other tests (and other
     test processes) share, so only the files this app's own database knows
@@ -37,7 +41,10 @@ def ctfd(**kwargs):
     app = create_ctfd(enable_plugins=True, **kwargs)
     app.uploaded = set()
     try:
-        with app.test_request_context():
+        if in_request:
+            with app.test_request_context():
+                yield app
+        else:
             yield app
     finally:
         with app.app_context():
@@ -51,3 +58,36 @@ def ctfd(**kwargs):
 
 def stored_path(app, location):
     return os.path.join(app.config["UPLOAD_FOLDER"], location)
+
+
+def admin_client(app):
+    return login_as_user(app, name="admin")
+
+
+def nonce(client):
+    with client.session_transaction() as sess:
+        return sess.get("nonce")
+
+
+def save(client, **fields):
+    """Submit the admin form the way a browser would"""
+    data = {
+        "title": "",
+        "description": "",
+        "image_alt": "",
+        "image_url": "",
+        "card": "large",
+        "nonce": nonce(client),
+    }
+    data.update(fields)
+    return client.post(
+        "/admin/opengraph", data=data, content_type="multipart/form-data"
+    )
+
+
+def stored(app):
+    """The stored settings, read outside any request"""
+    from .. import settings
+
+    with app.app_context():
+        return settings.get_settings()

@@ -1,0 +1,233 @@
+{% extends "admin/base.html" %}
+
+{% block stylesheets %}
+<style>
+  .lp-preview { position: sticky; top: 1rem; }
+  .lp-card {
+    max-width: 28rem;
+    border: 1px solid #d5d9de;
+    border-radius: .5rem;
+    overflow: hidden;
+    background: #fff;
+    color: #1c1e21;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  .lp-card.lp-small { display: flex; align-items: stretch; }
+  .lp-picture {
+    position: relative;
+    background: #e9ecef;
+    aspect-ratio: 1200 / 630;
+  }
+  .lp-small .lp-picture { flex: 0 0 7.5rem; aspect-ratio: 1 / 1; }
+  .lp-picture img { position: absolute; width: 100%; height: 100%; object-fit: cover; }
+  .lp-picture span {
+    position: absolute; top: 0; right: 0; bottom: 0; left: 0;
+    display: flex; align-items: center; justify-content: center;
+    color: #6c757d; font-size: .875rem;
+  }
+  .lp-text { padding: .75rem 1rem; min-width: 0; }
+  .lp-host { color: #606770; font-size: .75rem; text-transform: uppercase; letter-spacing: .02em; }
+  .lp-title {
+    font-weight: 600; font-size: 1rem; line-height: 1.3; margin: .15rem 0;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .lp-description {
+    color: #606770; font-size: .875rem; line-height: 1.35;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .lp-current { max-width: 12rem; max-height: 7rem; border: 1px solid #d5d9de; border-radius: .25rem; }
+  .lp-count { float: right; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="jumbotron">
+  <div class="container">
+    <h1>Link Preview</h1>
+  </div>
+</div>
+
+<div class="container">
+  <p class="lead mb-4">
+    Choose what people see when a link to this site is pasted into WhatsApp,
+    Slack, LinkedIn or another app.
+  </p>
+
+  {% if error %}
+  <div class="alert alert-danger" role="alert">
+    <strong>The image was not changed.</strong> {{ error }}
+    Everything else on this page was saved.
+  </div>
+  {% endif %}
+  {% if saved %}
+  <div class="alert alert-success" role="status">
+    Saved. Links shared from now on show this card.
+  </div>
+  {% endif %}
+
+  <div class="row">
+    <div class="col-lg-7 mb-5">
+      <form method="POST" enctype="multipart/form-data" id="lp-form">
+        <input type="hidden" name="nonce" value="{{ Session.nonce }}">
+
+        <div class="form-group">
+          <label for="lp-title">Title</label>
+          <small class="text-muted lp-count" id="lp-title-count" aria-live="polite"></small>
+          <input type="text" class="form-control" id="lp-title" name="title"
+                 value="{{ s.title }}" maxlength="{{ limits.title }}"
+                 placeholder="{{ defaults.title }}" aria-describedby="lp-title-help">
+          <small class="form-text text-muted" id="lp-title-help">
+            Leave empty to keep each page's own title.
+          </small>
+        </div>
+
+        <div class="form-group">
+          <label for="lp-description">Description</label>
+          <small class="text-muted lp-count" id="lp-description-count" aria-live="polite"></small>
+          <textarea class="form-control" id="lp-description" name="description" rows="3"
+                    maxlength="{{ limits.description }}" placeholder="{{ defaults.description }}"
+                    aria-describedby="lp-description-help">{{ s.description }}</textarea>
+          <small class="form-text text-muted" id="lp-description-help">
+            One or two sentences work best. Leave empty to keep each page's own description.
+          </small>
+        </div>
+
+        <fieldset class="border rounded p-3 mb-3">
+          <legend class="h6 w-auto px-2 mb-0">Image</legend>
+
+          {% if image_url %}
+          <div class="form-group">
+            <div class="mb-2">Current image</div>
+            <img src="{{ image_url }}" alt="{{ s.image_alt or 'Current link preview image' }}" class="lp-current d-block mb-2">
+            <div class="form-check">
+              <input type="checkbox" class="form-check-input" id="lp-remove" name="remove_image" value="1">
+              <label class="form-check-label" for="lp-remove">Remove this image</label>
+            </div>
+          </div>
+          {% endif %}
+
+          <div class="form-group">
+            <label for="lp-file">{{ "Upload a different image" if image_url else "Upload an image" }}</label>
+            <input type="file" class="form-control-file" id="lp-file" name="image_file"
+                   accept=".png,.jpg,.jpeg,.gif,.webp,image/png,image/jpeg,image/gif,image/webp"
+                   aria-describedby="lp-file-help">
+            <small class="form-text text-muted" id="lp-file-help">
+              PNG, JPEG, GIF or WebP, up to 5 MB. 1200 × 630 pixels fits most apps.
+            </small>
+          </div>
+
+          <div class="form-group">
+            <label for="lp-url">Or paste a link to an image</label>
+            <input type="url" class="form-control" id="lp-url" name="image_url"
+                   value="{{ s.image if image_is_link else '' }}" placeholder="https://">
+          </div>
+
+          <div class="form-group mb-0">
+            <label for="lp-alt">Describe the image</label>
+            <input type="text" class="form-control" id="lp-alt" name="image_alt"
+                   value="{{ s.image_alt }}" maxlength="{{ limits.image_alt }}"
+                   aria-describedby="lp-alt-help">
+            <small class="form-text text-muted" id="lp-alt-help">
+              Optional. Read aloud to people who use a screen reader.
+            </small>
+          </div>
+        </fieldset>
+
+        <fieldset class="form-group">
+          <legend class="col-form-label pt-0">Card size</legend>
+          <div class="form-check">
+            <input type="radio" class="form-check-input" id="lp-large" name="card" value="large"
+                   {% if s.card != "small" %}checked{% endif %}>
+            <label class="form-check-label" for="lp-large">Large picture</label>
+          </div>
+          <div class="form-check">
+            <input type="radio" class="form-check-input" id="lp-small" name="card" value="small"
+                   {% if s.card == "small" %}checked{% endif %}>
+            <label class="form-check-label" for="lp-small">Small thumbnail</label>
+          </div>
+          <small class="form-text text-muted">Some apps pick the size themselves.</small>
+        </fieldset>
+
+        <button type="submit" class="btn btn-primary">Save</button>
+      </form>
+    </div>
+
+    <div class="col-lg-5 mb-5">
+      <div class="lp-preview">
+        <h2 class="h5">Preview</h2>
+        <div class="lp-card" id="lp-card" aria-label="Preview of the link card">
+          <div class="lp-picture">
+            <span id="lp-card-empty">No image</span>
+            <img id="lp-card-image" alt="" hidden>
+          </div>
+          <div class="lp-text">
+            <div class="lp-host">{{ defaults.host }}</div>
+            <div class="lp-title" id="lp-card-title"></div>
+            <div class="lp-description" id="lp-card-description"></div>
+          </div>
+        </div>
+        <p class="text-muted small mt-3 mb-1">
+          Roughly how the card looks. Each app styles it a little differently.
+        </p>
+        <p class="text-muted small">
+          Apps keep a copy of the card, so a link you already shared can show
+          the old one for a few days.
+        </p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="application/json" id="lp-data">{{ {"defaults": defaults, "image": image_url} | tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    var data = JSON.parse(document.getElementById("lp-data").textContent);
+    var el = function (id) { return document.getElementById(id); };
+    var title = el("lp-title"), description = el("lp-description");
+    var file = el("lp-file"), url = el("lp-url"), remove = el("lp-remove");
+    var card = el("lp-card"), picture = el("lp-card-image"), empty = el("lp-card-empty");
+    var chosen = null;
+
+    function count(input, out, advised) {
+      var n = input.value.trim().length;
+      out.textContent = n ? n + " characters" + (n > advised ? ", may be cut short" : "") : "";
+    }
+
+    function image() {
+      if (remove && remove.checked) return data.defaults.image;
+      if (chosen) return chosen;
+      if (url.value.trim()) return url.value.trim();
+      return data.image || data.defaults.image;
+    }
+
+    function show(src) {
+      if (!src) { picture.hidden = true; empty.hidden = false; return; }
+      if (picture.getAttribute("src") !== src) picture.setAttribute("src", src);
+      picture.hidden = false; empty.hidden = true;
+    }
+
+    function render() {
+      el("lp-card-title").textContent = title.value.trim() || data.defaults.title;
+      el("lp-card-description").textContent =
+        description.value.trim().replace(/\s+/g, " ") || data.defaults.description;
+      card.classList.toggle("lp-small", el("lp-small").checked);
+      show(image());
+      count(title, el("lp-title-count"), 60);
+      count(description, el("lp-description-count"), 160);
+    }
+
+    picture.addEventListener("error", function () { picture.hidden = true; empty.hidden = false; });
+    file.addEventListener("change", function () {
+      if (chosen) URL.revokeObjectURL(chosen);
+      chosen = file.files && file.files[0] ? URL.createObjectURL(file.files[0]) : null;
+      render();
+    });
+    el("lp-form").addEventListener("input", render);
+    el("lp-form").addEventListener("change", render);
+    render();
+  })();
+</script>
+{% endblock %}

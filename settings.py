@@ -88,7 +88,7 @@ def image_url(value):
         return None
     if _is_url(value):
         return value
-    return url_for("views.files", path=value, _external=True)
+    return url_for("opengraph.image", path=value, _external=True)
 
 
 def resolved_settings():
