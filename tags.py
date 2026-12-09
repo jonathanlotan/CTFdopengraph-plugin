@@ -1,6 +1,6 @@
 """Rewrite the link-preview tags in the <head> of a finished HTML page.
 
-This module knows nothing about Flask or CTFd: it takes a string and a dict
+This module knows nothing about Flask or CWF: it takes a string and a dict
 and returns a string, so it can be tested on its own.
 """
 

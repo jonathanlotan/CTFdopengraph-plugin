@@ -5,11 +5,11 @@ from urllib.parse import urlparse
 
 from flask import url_for
 
-from CTFd.models import Files
-from CTFd.utils import get_config, set_config
-from CTFd.utils.uploads import delete_file, upload_file
+from CWF.models import Files
+from CWF.utils import get_config, set_config
+from CWF.utils.uploads import delete_file, upload_file
 
-# Everything lives in one config row, as JSON. CTFd turns a config value of
+# Everything lives in one config row, as JSON. CWF turns a config value of
 # "123" into a number and "true" into a boolean when it reads it back, which
 # would mangle a title that happens to look like either.
 CONFIG_KEY = "opengraph_settings"
@@ -134,7 +134,7 @@ def set_image_upload(file):
         )
 
     # A fixed, plain name: the original may have characters that do not
-    # survive in a web address, and the random folder CTFd adds keeps each
+    # survive in a web address, and the random folder CWF adds keeps each
     # upload at its own address.
     file.filename = "link-preview." + kind
     row = upload_file(file=file, type="standard")

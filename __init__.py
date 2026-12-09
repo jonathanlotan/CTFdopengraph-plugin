@@ -1,4 +1,4 @@
-"""Link Preview: choose the card that apps show for a link to your CTFd site.
+"""Link Preview: choose the card that apps show for a link to your CWF site.
 
 When a link is pasted into a chat app or a social network, the app reads a
 handful of ``<meta>`` tags (Open Graph and Twitter Card tags) from the page to
@@ -21,11 +21,11 @@ from flask import (
 )
 from werkzeug.utils import safe_join
 
-from CTFd.plugins import register_admin_plugin_menu_bar
-from CTFd.utils import get_config
-from CTFd.utils.decorators import admins_only
-from CTFd.utils.uploads import get_uploader
-from CTFd.utils.uploads.uploaders import FilesystemUploader
+from CWF.plugins import register_admin_plugin_menu_bar
+from CWF.utils import get_config
+from CWF.utils.decorators import admins_only
+from CWF.utils.uploads import get_uploader
+from CWF.utils.uploads.uploaders import FilesystemUploader
 
 from . import settings
 from .settings import ImageError
@@ -46,7 +46,7 @@ SKIPPED_BLUEPRINTS = ("social",)
 def _is_skipped_path():
     """Whether this request is for an admin or API address
 
-    CTFd puts the folder a site is installed under (if any) at the front of
+    CWF puts the folder a site is installed under (if any) at the front of
     ``request.path``, so that is taken off again before comparing.
     """
     path, root = request.path, request.script_root
@@ -59,7 +59,7 @@ def _page_address():
     """The full address of the page being served
 
     Not ``request.base_url``: that adds the install folder a second time,
-    because CTFd has already put it into ``request.path``.
+    because CWF has already put it into ``request.path``.
     """
     return request.host_url.rstrip("/") + request.path
 
@@ -132,7 +132,7 @@ def load(app):
     def image(path):
         """Serve the uploaded card image, and nothing else
 
-        CTFd's own /files/ route sends every file as a download. Preview
+        CWF's own /files/ route sends every file as a download. Preview
         crawlers are happier with a plain image, so the current card image
         gets an address of its own that shows it inline.
         """

@@ -1,11 +1,11 @@
-"""The plugin running inside CTFd: the admin page and the pages visitors get"""
+"""The plugin running inside CWF: the admin page and the pages visitors get"""
 
 import re
 from io import BytesIO
 
 import pytest
 
-from CTFd.utils import set_config
+from CWF.utils import set_config
 from tests.helpers import (
     gen_challenge,
     gen_file,
@@ -15,11 +15,11 @@ from tests.helpers import (
     register_user,
 )
 
-from .helpers import PNG, admin_client, ctfd, nonce, save, stored
+from .helpers import PNG, admin_client, cwf, nonce, save, stored
 
 THEMES = ["core"]
-if plugin_installed("../themes/ctfd-modern-theme"):
-    THEMES.append("ctfd-modern-theme")
+if plugin_installed("../themes/cwf-modern-theme"):
+    THEMES.append("cwf-modern-theme")
 
 FULL = {
     "title": "Learn to hack",
@@ -38,7 +38,7 @@ def home(app):
 
 
 def test_anonymous_visitors_are_sent_to_log_in():
-    with ctfd(in_request=False) as app:
+    with cwf(in_request=False) as app:
         with app.test_client() as client:
             r = client.get("/admin/opengraph")
             assert r.status_code == 302
@@ -46,7 +46,7 @@ def test_anonymous_visitors_are_sent_to_log_in():
 
 
 def test_anonymous_visitors_cannot_save():
-    with ctfd(in_request=False) as app:
+    with cwf(in_request=False) as app:
         with app.test_client() as client:
             client.get("/")
             r = save(client, **FULL)
@@ -56,7 +56,7 @@ def test_anonymous_visitors_cannot_save():
 
 
 def test_ordinary_players_cannot_open_or_save():
-    with ctfd(in_request=False) as app:
+    with cwf(in_request=False) as app:
         register_user(app)
         client = login_as_user(app)
         assert client.get("/admin/opengraph").status_code == 302
@@ -65,7 +65,7 @@ def test_ordinary_players_cannot_open_or_save():
 
 
 def test_saving_needs_the_form_token():
-    with ctfd(in_request=False) as app:
+    with cwf(in_request=False) as app:
         client = admin_client(app)
         r = client.post("/admin/opengraph", data={"title": "Learn to hack"})
         assert r.status_code == 403
@@ -73,7 +73,7 @@ def test_saving_needs_the_form_token():
 
 
 def test_admin_sees_the_page_and_a_menu_link():
-    with ctfd(in_request=False) as app:
+    with cwf(in_request=False) as app:
         client = admin_client(app)
         r = client.get("/admin/opengraph")
         assert r.status_code == 200
@@ -88,7 +88,7 @@ def test_admin_sees_the_page_and_a_menu_link():
 
 
 def test_admin_saves_and_is_sent_back_to_the_page():
-    with ctfd(in_request=False) as app:
+    with cwf(in_request=False) as app:
         client = admin_client(app)
         r = save(client, image_alt="Our logo", card="small", **FULL)
         assert r.status_code == 302
@@ -107,7 +107,7 @@ def test_admin_saves_and_is_sent_back_to_the_page():
 
 @pytest.mark.parametrize("theme", THEMES)
 def test_saved_fields_appear_on_the_home_page(theme):
-    with ctfd(in_request=False, ctf_theme=theme) as app:
+    with cwf(in_request=False, ctf_theme=theme) as app:
         save(admin_client(app), image_url="https://cdn.test/card.png", **FULL)
         page = home(app)
         head = page.split("</head>")[0]
@@ -134,7 +134,7 @@ def test_saved_fields_appear_on_the_home_page(theme):
 
 @pytest.mark.parametrize("theme", THEMES)
 def test_other_visitor_pages_get_the_fields_too(theme):
-    with ctfd(in_request=False, ctf_theme=theme) as app:
+    with cwf(in_request=False, ctf_theme=theme) as app:
         save(admin_client(app), **FULL)
         with app.test_client() as client:
             for path in ("/login", "/scoreboard", "/users"):
@@ -144,14 +144,14 @@ def test_other_visitor_pages_get_the_fields_too(theme):
 
 
 def test_nothing_saved_means_pages_are_not_touched():
-    with ctfd(in_request=False, ctf_theme="core") as app:
+    with cwf(in_request=False, ctf_theme="core") as app:
         page = home(app)
         assert "og:" not in page
         assert "twitter:" not in page
 
 
 def test_clearing_the_fields_puts_pages_back():
-    with ctfd(in_request=False, ctf_theme="core") as app:
+    with cwf(in_request=False, ctf_theme="core") as app:
         client = admin_client(app)
         save(client, **FULL)
         assert "og:title" in home(app)
@@ -161,7 +161,7 @@ def test_clearing_the_fields_puts_pages_back():
 
 @pytest.mark.parametrize("theme", THEMES)
 def test_a_blank_field_keeps_what_the_theme_printed(theme):
-    with ctfd(in_request=False, ctf_theme=theme, ctf_description="About us") as app:
+    with cwf(in_request=False, ctf_theme=theme, ctf_description="About us") as app:
         before = home(app)
         save(admin_client(app), title="Learn to hack")
         after = home(app)
@@ -178,7 +178,7 @@ def test_a_blank_field_keeps_what_the_theme_printed(theme):
 
 
 def test_text_typed_by_the_admin_cannot_inject_markup():
-    with ctfd(in_request=False) as app:
+    with cwf(in_request=False) as app:
         client = admin_client(app)
         save(client, title='"><script>alert(1)</script>', description="<img src=x>")
         assert "<script>alert(1)</script>" not in home(app)
@@ -192,7 +192,7 @@ def test_text_typed_by_the_admin_cannot_inject_markup():
 
 
 def test_admin_pages_are_left_alone():
-    with ctfd(in_request=False) as app:
+    with cwf(in_request=False) as app:
         client = admin_client(app)
         save(client, **FULL)
         r = client.get("/admin/config")
@@ -201,7 +201,7 @@ def test_admin_pages_are_left_alone():
 
 
 def test_api_answers_are_left_alone():
-    with ctfd(in_request=False) as app:
+    with cwf(in_request=False) as app:
         client = admin_client(app)
         save(client, **FULL)
         r = client.get("/api/v1/challenges", json="")
@@ -211,7 +211,7 @@ def test_api_answers_are_left_alone():
 
 
 def test_error_pages_are_left_alone():
-    with ctfd(in_request=False, ctf_theme="core") as app:
+    with cwf(in_request=False, ctf_theme="core") as app:
         save(admin_client(app), **FULL)
         with app.test_client() as client:
             r = client.get("/this-page-does-not-exist")
@@ -220,7 +220,7 @@ def test_error_pages_are_left_alone():
 
 
 def test_solve_share_pages_keep_their_own_card():
-    with ctfd(in_request=False, ctf_theme="core") as app:
+    with cwf(in_request=False, ctf_theme="core") as app:
         with app.app_context():
             chal_id = gen_challenge(app.db).id
             register_user(app)
@@ -244,7 +244,7 @@ def test_solve_share_pages_keep_their_own_card():
 
 
 def test_file_downloads_are_left_alone():
-    with ctfd(in_request=False) as app:
+    with cwf(in_request=False) as app:
         save(admin_client(app), image_file=(BytesIO(PNG), "card.png"), **FULL)
         location = stored(app)["image"]
         with app.test_client() as client:
@@ -261,7 +261,7 @@ def test_a_page_is_still_served_if_the_rewrite_fails(monkeypatch):
     def explode(*args, **kwargs):
         raise RuntimeError("boom")
 
-    with ctfd(in_request=False, ctf_theme="core") as app:
+    with cwf(in_request=False, ctf_theme="core") as app:
         save(admin_client(app), **FULL)
         monkeypatch.setattr(plugin, "apply_tags", explode)
         page = home(app)
@@ -270,7 +270,7 @@ def test_a_page_is_still_served_if_the_rewrite_fails(monkeypatch):
 
 
 def test_head_requests_still_work():
-    with ctfd(in_request=False) as app:
+    with cwf(in_request=False) as app:
         save(admin_client(app), **FULL)
         with app.test_client() as client:
             r = client.head("/")
@@ -282,7 +282,7 @@ def test_head_requests_still_work():
 
 
 def test_uploading_an_image_through_the_form():
-    with ctfd(in_request=False, ctf_theme="core") as app:
+    with cwf(in_request=False, ctf_theme="core") as app:
         client = admin_client(app)
         r = save(client, image_file=(BytesIO(PNG), "my card.png"), image_alt="Logo")
         assert r.status_code == 302
@@ -309,7 +309,7 @@ def test_uploading_an_image_through_the_form():
 
 
 def test_the_image_address_only_serves_the_current_image():
-    with ctfd(in_request=False) as app:
+    with cwf(in_request=False) as app:
         client = admin_client(app)
         save(client, image_file=(BytesIO(PNG), "card.png"))
         location = stored(app)["image"]
@@ -329,7 +329,7 @@ def test_the_image_address_only_serves_the_current_image():
 
 
 def test_no_image_address_when_the_image_is_a_link():
-    with ctfd(in_request=False) as app:
+    with cwf(in_request=False) as app:
         save(admin_client(app), image_url="https://cdn.test/card.png")
         with app.test_client() as anonymous:
             r = anonymous.get("/opengraph/image/https://cdn.test/card.png")
@@ -337,7 +337,7 @@ def test_no_image_address_when_the_image_is_a_link():
 
 
 def test_a_bad_upload_shows_a_message_and_keeps_the_rest():
-    with ctfd(in_request=False) as app:
+    with cwf(in_request=False) as app:
         client = admin_client(app)
         save(client, image_file=(BytesIO(PNG), "card.png"))
         keep = stored(app)["image"]
@@ -352,7 +352,7 @@ def test_a_bad_upload_shows_a_message_and_keeps_the_rest():
 
 
 def test_a_bad_image_link_shows_a_message():
-    with ctfd(in_request=False) as app:
+    with cwf(in_request=False) as app:
         client = admin_client(app)
         r = save(client, image_url="javascript:alert(1)")
         assert r.status_code == 200
@@ -361,7 +361,7 @@ def test_a_bad_image_link_shows_a_message():
 
 
 def test_removing_the_image_with_the_checkbox():
-    with ctfd(in_request=False) as app:
+    with cwf(in_request=False) as app:
         client = admin_client(app)
         save(client, image_file=(BytesIO(PNG), "card.png"))
         assert stored(app)["image"]
@@ -370,7 +370,7 @@ def test_removing_the_image_with_the_checkbox():
 
 
 def test_saving_again_without_choosing_a_file_keeps_the_upload():
-    with ctfd(in_request=False) as app:
+    with cwf(in_request=False) as app:
         client = admin_client(app)
         save(client, image_file=(BytesIO(PNG), "card.png"))
         keep = stored(app)["image"]
@@ -380,7 +380,7 @@ def test_saving_again_without_choosing_a_file_keeps_the_upload():
 
 
 def test_image_link_through_the_form_and_clearing_it():
-    with ctfd(in_request=False) as app:
+    with cwf(in_request=False) as app:
         client = admin_client(app)
         save(client, image_url="https://cdn.test/card.png")
         assert stored(app)["image"] == "https://cdn.test/card.png"
@@ -393,7 +393,7 @@ def test_image_link_through_the_form_and_clearing_it():
 
 
 def test_an_upload_wins_over_a_link_sent_with_it():
-    with ctfd(in_request=False) as app:
+    with cwf(in_request=False) as app:
         client = admin_client(app)
         save(
             client,
@@ -407,7 +407,7 @@ def test_site_under_a_sub_path():
     # Flask's test client would add the sub-path a second time on its own, so
     # each request states the plain server address, as a real browser would.
     at = {"base_url": "http://localhost/"}
-    with ctfd(in_request=False, application_root="/ctf", ctf_theme="core") as app:
+    with cwf(in_request=False, application_root="/ctf", ctf_theme="core") as app:
         with app.test_client() as client:
             client.get("/ctf/login", **at)
             data = {"name": "admin", "password": "password", "nonce": nonce(client)}
@@ -450,7 +450,7 @@ def test_a_page_that_is_already_compressed_is_left_alone(caplog):
 
     from .. import settings
 
-    with ctfd(in_request=False, ctf_theme="core") as app:
+    with cwf(in_request=False, ctf_theme="core") as app:
         with app.app_context():
             settings.save_settings(FULL)
 
@@ -474,7 +474,7 @@ def test_a_page_that_is_already_compressed_is_left_alone(caplog):
 
 
 def test_the_page_can_be_asked_for_without_the_card():
-    with ctfd(in_request=False, ctf_theme="core") as app:
+    with cwf(in_request=False, ctf_theme="core") as app:
         save(admin_client(app), **FULL)
         with app.test_client() as client:
             r = client.get("/", headers={"X-Link-Preview": "original"})
@@ -489,7 +489,7 @@ def test_an_image_kept_in_s3_is_still_served_as_a_picture():
 
     with mock_s3():
         boto3.resource("s3", region_name="us-east-1").create_bucket(Bucket="bucket")
-        with ctfd(in_request=False, ctf_theme="core") as app:
+        with cwf(in_request=False, ctf_theme="core") as app:
             app.config["UPLOAD_PROVIDER"] = "s3"
             app.config["AWS_ACCESS_KEY_ID"] = "AKIAIOSFODNN7EXAMPLE"
             app.config["AWS_SECRET_ACCESS_KEY"] = (
@@ -515,7 +515,7 @@ def test_an_image_kept_in_s3_is_still_served_as_a_picture():
 def test_the_preview_does_not_promise_what_the_theme_will_not_print():
     import json
 
-    with ctfd(in_request=False, ctf_theme="core", ctf_description="About us") as app:
+    with cwf(in_request=False, ctf_theme="core", ctf_description="About us") as app:
         with app.app_context():
             set_config("ctf_logo", "abc/logo.png")
         page = admin_client(app).get("/admin/opengraph").get_data(as_text=True)
@@ -525,7 +525,7 @@ def test_the_preview_does_not_promise_what_the_theme_will_not_print():
         # The stock theme prints no description and no image of its own, so the
         # page must not start from the site's description or logo. It looks up
         # what the home page really carries instead.
-        assert data["fallback"] == {"title": "CTFd", "description": "", "image": ""}
+        assert data["fallback"] == {"title": "CWF", "description": "", "image": ""}
         assert data["home"] == "/"
         assert data["original_header"] == "X-Link-Preview"
         assert "About us" not in page
