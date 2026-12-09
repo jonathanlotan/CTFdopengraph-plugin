@@ -1,5 +1,7 @@
 # Design: link preview (Open Graph) plugin for CTFd
 
+> Note: written before the framework was renamed from CTFd to CWF. The plugin now runs on CWF, and paths now start with `CWF/` (for example `CWF/plugins/ctfd_plugin_opengraph`).
+
 Date: 2026-12-07
 
 ## Intent

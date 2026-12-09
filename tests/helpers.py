@@ -8,8 +8,8 @@ from io import BytesIO
 
 from werkzeug.datastructures import FileStorage
 
-from CTFd.models import Files
-from tests.helpers import create_ctfd, destroy_ctfd, login_as_user
+from CWF.models import Files
+from tests.helpers import create_cwf, destroy_cwf, login_as_user
 
 # A real 1x1 PNG.
 PNG = base64.b64decode(
@@ -26,19 +26,19 @@ def upload(data=PNG, filename="card.png"):
 
 
 @contextmanager
-def ctfd(in_request=True, **kwargs):
-    """A CTFd app with plugins loaded, cleaned up afterwards
+def cwf(in_request=True, **kwargs):
+    """A CWF app with plugins loaded, cleaned up afterwards
 
     With ``in_request`` the body runs inside a request, which the settings
     functions need to build addresses. Tests that drive the site through a
     test client turn it off so that their requests do not share one.
 
-    Uploads land in CTFd's real upload folder, which other tests (and other
+    Uploads land in CWF's real upload folder, which other tests (and other
     test processes) share, so only the files this app's own database knows
     about are removed. A test that deletes a database row itself adds the
     location to ``app.uploaded`` so that its file is still cleaned up.
     """
-    app = create_ctfd(enable_plugins=True, **kwargs)
+    app = create_cwf(enable_plugins=True, **kwargs)
     app.uploaded = set()
     try:
         if in_request:
@@ -53,7 +53,7 @@ def ctfd(in_request=True, **kwargs):
             shutil.rmtree(
                 os.path.dirname(stored_path(app, location)), ignore_errors=True
             )
-        destroy_ctfd(app)
+        destroy_cwf(app)
 
 
 def stored_path(app, location):

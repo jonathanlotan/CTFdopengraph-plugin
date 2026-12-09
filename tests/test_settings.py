@@ -4,15 +4,15 @@ import os
 
 import pytest
 
-from CTFd.models import Files
+from CWF.models import Files
 
 from .. import settings
 from ..settings import ImageError
-from .helpers import GIF, JPEG, PNG, WEBP, ctfd, stored_path, upload
+from .helpers import GIF, JPEG, PNG, WEBP, cwf, stored_path, upload
 
 
 def test_nothing_is_set_on_a_fresh_site():
-    with ctfd():
+    with cwf():
         assert settings.get_settings() == {
             "title": "",
             "description": "",
@@ -23,7 +23,7 @@ def test_nothing_is_set_on_a_fresh_site():
 
 
 def test_text_fields_round_trip():
-    with ctfd():
+    with cwf():
         settings.save_settings(
             {
                 "title": "  Learn to hack  ",
@@ -40,21 +40,21 @@ def test_text_fields_round_trip():
 
 
 def test_missing_fields_are_cleared():
-    with ctfd():
+    with cwf():
         settings.save_settings({"title": "Learn to hack"})
         settings.save_settings({})
         assert settings.get_settings()["title"] == ""
 
 
 def test_saving_text_does_not_touch_the_image():
-    with ctfd():
+    with cwf():
         settings.set_image_url("https://cdn.test/card.png")
         settings.save_settings({"title": "Learn to hack"})
         assert settings.get_settings()["image"] == "https://cdn.test/card.png"
 
 
 def test_long_text_is_cut_to_the_limits():
-    with ctfd():
+    with cwf():
         settings.save_settings(
             {"title": "t" * 999, "description": "d" * 999, "image_alt": "a" * 999}
         )
@@ -65,13 +65,13 @@ def test_long_text_is_cut_to_the_limits():
 
 
 def test_unknown_card_size_becomes_large():
-    with ctfd():
+    with cwf():
         settings.save_settings({"card": "enormous"})
         assert settings.get_settings()["card"] == "large"
 
 
 def test_image_url_is_stored_as_given():
-    with ctfd():
+    with cwf():
         settings.set_image_url("  https://cdn.test/card.png ")
         assert settings.get_settings()["image"] == "https://cdn.test/card.png"
         assert settings.image_url("https://cdn.test/card.png") == (
@@ -93,7 +93,7 @@ def test_image_url_is_stored_as_given():
     ],
 )
 def test_bad_image_urls_are_refused(bad):
-    with ctfd():
+    with cwf():
         settings.set_image_url("https://cdn.test/keep.png")
         with pytest.raises(ImageError):
             settings.set_image_url(bad)
@@ -111,7 +111,7 @@ def test_bad_image_urls_are_refused(bad):
     ],
 )
 def test_upload_stores_the_file(data, filename):
-    with ctfd() as app:
+    with cwf() as app:
         settings.set_image_upload(upload(data, filename))
         location = settings.get_settings()["image"]
         assert location and not location.startswith("http")
@@ -120,7 +120,7 @@ def test_upload_stores_the_file(data, filename):
 
 
 def test_uploaded_image_has_an_absolute_url():
-    with ctfd():
+    with cwf():
         settings.set_image_upload(upload())
         location = settings.get_settings()["image"]
         url = settings.image_url(location)
@@ -130,21 +130,21 @@ def test_uploaded_image_has_an_absolute_url():
 
 
 def test_uploaded_image_url_on_a_site_under_a_sub_path():
-    with ctfd(application_root="/ctf"):
+    with cwf(application_root="/ctf"):
         settings.set_image_upload(upload())
         location = settings.get_settings()["image"]
         assert settings.image_url(location).startswith("http://localhost/ctf/")
 
 
 def test_image_url_of_nothing_is_nothing():
-    with ctfd():
+    with cwf():
         assert settings.image_url("") is None
         assert settings.image_url(None) is None
         assert settings.resolved_settings()["image"] == ""
 
 
 def test_a_new_upload_deletes_the_old_file():
-    with ctfd() as app:
+    with cwf() as app:
         settings.set_image_upload(upload(PNG, "first.png"))
         first = settings.get_settings()["image"]
         settings.set_image_upload(upload(PNG, "second.png"))
@@ -156,7 +156,7 @@ def test_a_new_upload_deletes_the_old_file():
 
 
 def test_switching_to_a_url_deletes_the_uploaded_file():
-    with ctfd() as app:
+    with cwf() as app:
         settings.set_image_upload(upload())
         location = settings.get_settings()["image"]
         settings.set_image_url("https://cdn.test/card.png")
@@ -165,7 +165,7 @@ def test_switching_to_a_url_deletes_the_uploaded_file():
 
 
 def test_remove_image_clears_and_deletes():
-    with ctfd() as app:
+    with cwf() as app:
         settings.set_image_upload(upload())
         location = settings.get_settings()["image"]
         settings.remove_image()
@@ -175,13 +175,13 @@ def test_remove_image_clears_and_deletes():
 
 
 def test_remove_image_when_there_is_none():
-    with ctfd():
+    with cwf():
         settings.remove_image()
         assert settings.get_settings()["image"] == ""
 
 
 def test_remove_image_whose_file_is_already_gone():
-    with ctfd() as app:
+    with cwf() as app:
         settings.set_image_upload(upload())
         location = settings.get_settings()["image"]
         app.uploaded.add(location)
@@ -204,7 +204,7 @@ def test_remove_image_whose_file_is_already_gone():
     ],
 )
 def test_files_that_are_not_images_are_refused(data, filename):
-    with ctfd() as app:
+    with cwf() as app:
         settings.set_image_upload(upload(PNG, "keep.png"))
         keep = settings.get_settings()["image"]
         with pytest.raises(ImageError):
@@ -215,7 +215,7 @@ def test_files_that_are_not_images_are_refused(data, filename):
 
 
 def test_oversized_image_is_refused():
-    with ctfd():
+    with cwf():
         big = PNG + b"\x00" * (5 * 1024 * 1024)
         with pytest.raises(ImageError) as error:
             settings.set_image_upload(upload(big, "big.png"))
@@ -224,14 +224,14 @@ def test_oversized_image_is_refused():
 
 
 def test_image_exactly_at_the_limit_is_accepted():
-    with ctfd():
+    with cwf():
         data = PNG + b"\x00" * (5 * 1024 * 1024 - len(PNG))
         settings.set_image_upload(upload(data, "edge.png"))
         assert settings.get_settings()["image"]
 
 
 def test_a_filename_with_odd_characters_is_stored_safely():
-    with ctfd() as app:
+    with cwf() as app:
         settings.set_image_upload(upload(PNG, "../../my card (final) ✓.png"))
         location = settings.get_settings()["image"]
         assert ".." not in location
@@ -241,7 +241,7 @@ def test_a_filename_with_odd_characters_is_stored_safely():
 
 @pytest.mark.parametrize("value", ["123", "true", "False", "0"])
 def test_text_that_looks_like_a_number_or_a_switch_stays_text(value):
-    with ctfd():
+    with cwf():
         settings.save_settings({"title": value, "description": value})
         saved = settings.get_settings()
         assert saved["title"] == value
@@ -249,9 +249,9 @@ def test_text_that_looks_like_a_number_or_a_switch_stays_text(value):
 
 
 def test_damaged_stored_settings_read_as_empty():
-    from CTFd.utils import set_config
+    from CWF.utils import set_config
 
-    with ctfd():
+    with cwf():
         set_config(settings.CONFIG_KEY, "{not json")
         assert settings.get_settings()["title"] == ""
         set_config(settings.CONFIG_KEY, '["a", "list"]')
